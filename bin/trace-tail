@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=../lib/jsonl.sh
+source "$ROOT_DIR/lib/jsonl.sh"
+# shellcheck source=../lib/filter.sh
+source "$ROOT_DIR/lib/filter.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: trace-tail [options] < traces.jsonl
+
+Options:
+  --limit N          stop after N matching records (default: 200)
+  --min-level LEVEL  debug, info, warn, or error (default: info)
+  --fields LIST      comma-separated fields to print
+  -h, --help         show this help
+USAGE
+}
+
+die() {
+  printf 'trace-tail: %s\n' "$1" >&2
+  exit 2
+}
+
+limit=200
+min_level=info
+fields="timestamp,level,event,service,duration_ms,message"
+config_path="$ROOT_DIR/config/trace-tail.json"
+
+if [[ -f $config_path ]]; then
+  config_text=$(tr -d '\n' < "$config_path")
+  cfg_limit=$(json_scalar "$config_text" limit)
+  cfg_level=$(json_string "$config_text" min_level)
+  cfg_fields=$(json_string "$config_text" fields)
+  if [[ -n ${cfg_limit:-} ]]; then limit=$cfg_limit; fi
+  if [[ -n ${cfg_level:-} ]]; then min_level=$cfg_level; fi
+  if [[ -n ${cfg_fields:-} ]]; then fields=$cfg_fields; fi
+fi
+
+while (($# > 0)); do
+  case $1 in
+    --limit)
+      [[ $# -ge 2 ]] || die "missing value for --limit"
+      limit=$2
+      shift 2
+      ;;
+    --limit=*)
+      limit=${1#*=}
+      shift
+      ;;
+    --min-level)
+      [[ $# -ge 2 ]] || die "missing value for --min-level"
+      min_level=$2
+      shift 2
+      ;;
+    --min-level=*)
+      min_level=${1#*=}
+      shift
+      ;;
+    --fields)
+      [[ $# -ge 2 ]] || die "missing value for --fields"
+      fields=$2
+      shift 2
+      ;;
+    --fields=*)
+      fields=${1#*=}
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown option: $1"
+      ;;
+  esac
+done
+
+[[ $limit =~ ^[0-9]+$ ]] || die "limit must be a non-negative integer"
+(( limit > 0 )) || die "limit must be greater than zero"
+fields=$(normalize_fields "$fields")
+[[ -n $fields ]] || die "fields must not be empty"
+
+count=0
+while IFS= read -r line || [[ -n $line ]]; do
+  [[ -z ${line//[[:space:]]/} ]] && continue
+  if ! json_is_object "$line"; then
+    printf 'trace-tail: skipped non-object line\n' >&2
+    continue
+  fi
+  level=$(json_string "$line" level)
+  if [[ -z $level ]]; then
+    level=info
+  fi
+  if ! level_passes "$level" "$min_level"; then
+    continue
+  fi
+  format_trace "$line" "$fields"
+  count=$((count + 1))
+  if (( count >= limit )); then
+    break
+  fi
+done
+
+exit 0
