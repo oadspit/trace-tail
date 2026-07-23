@@ -1,5 +1,5 @@
 {
-  "limit": 100,
+  "limit": 200,
   "min_level": "info",
   "fields": "timestamp,level,event,service,duration_ms,message"
 }
