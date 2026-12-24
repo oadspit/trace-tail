@@ -33,4 +33,9 @@ error_out=$("$TRACE" --min-level error < "$TMP_DIR/sample.jsonl" 2>&1)
 [[ $error_out == *"event=request.failed"* ]]
 [[ $error_out != *"event=start"* ]]
 
+if "$TRACE" --limit 0 < "$TMP_DIR/sample.jsonl" >/dev/null 2>&1; then
+  printf 'limit zero should fail\n' >&2
+  exit 1
+fi
+
 printf 'ok\n'
