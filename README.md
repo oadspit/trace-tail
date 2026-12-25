@@ -12,6 +12,7 @@ The helpers are deliberately line-oriented. They do not attempt to validate ever
 - Stops after `--limit` matching records, so a long stream stays readable.
 - Sends non-object lines to standard error and continues with the next line.
 - Loads defaults from `config/trace-tail.json` when the file exists.
+- The JSON config file is optional; missing or partial values fall back to built-in defaults.
 - Accepts `--fields` to override the default field order.
 
 ## Usage
